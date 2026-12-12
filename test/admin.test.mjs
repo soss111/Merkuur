@@ -66,7 +66,7 @@ function client(base) {
     const text = await res.text();
     let json = null;
     try { json = JSON.parse(text); } catch (err) { json = null; }
-    return { status: res.status, json: json, text: text };
+    return { status: res.status, json: json, text: text, headers: res.headers };
   };
 }
 
@@ -78,6 +78,17 @@ test("admin auth and published content", async () => {
     const home = await call("/");
     assert.equal(home.status, 200);
     assert.match(home.text, /Päring salvestatakse Merkuurile/);
+    assert.doesNotMatch(home.text, /http:\/\//);
+    assert.match(home.text, /https:\/\/www\.toostusuudised\.ee\/uudised\/2018\/04\/09\//);
+    assert.match(home.headers.get("content-security-policy") || "", /default-src 'self'/);
+    assert.match(home.headers.get("content-security-policy") || "", /frame-src 'self' https:\/\/www\.youtube-nocookie\.com/);
+    assert.match(home.headers.get("permissions-policy") || "", /camera=\(\), microphone=\(\), geolocation=\(\)/);
+    assert.equal(home.headers.get("x-frame-options"), "SAMEORIGIN");
+    assert.equal(home.headers.get("strict-transport-security"), null);
+    const secure = await fetch(BASE + "/", { headers: { "x-forwarded-proto": "https" } });
+    assert.equal(secure.headers.get("strict-transport-security"), "max-age=15552000");
+    assert.match(secure.headers.get("content-security-policy") || "", /default-src 'self'/);
+    await secure.text();
     assert.match(home.text, /\/api\/inquiries/);
     const editor = await call("/haldus.js");
     assert.equal(editor.status, 200);

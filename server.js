@@ -211,11 +211,33 @@ function sessionUser(req) {
   return { id: id, email: row.email };
 }
 
-function cookieSecure(req) {
-  if (process.env.COOKIE_SECURE === "0") return false;
+function requestHttps(req) {
   const proto = req.headers["x-forwarded-proto"];
   if (proto) return String(proto).split(",")[0].trim() === "https";
   return false;
+}
+
+function cookieSecure(req) {
+  if (process.env.COOKIE_SECURE === "0") return false;
+  return requestHttps(req);
+}
+
+const PAGE_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: https:",
+  "connect-src 'self'",
+  "frame-src 'self' https://www.youtube-nocookie.com",
+  "frame-ancestors 'self'"
+].join("; ");
+
+function applySecurityHeaders(req, res) {
+  res.setHeader("Content-Security-Policy", PAGE_CSP);
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  if (requestHttps(req)) res.setHeader("Strict-Transport-Security", "max-age=15552000");
 }
 
 function setSessionCookie(req, res, value, maxAge) {
@@ -887,6 +909,7 @@ function serveFile(res, file) {
 }
 
 async function handle(req, res) {
+  applySecurityHeaders(req, res);
   const url = new URL(req.url, "http://localhost");
   const pathname = decodeURIComponent(url.pathname);
 
